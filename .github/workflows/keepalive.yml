@@ -1,0 +1,40 @@
+name: Keepalive
+
+# GitHub switches scheduled workflows off after 60 days without any repository
+# activity (state "disabled_inactivity"). This repo only gets commits when the
+# scanner code changes, so on 2026-10-19 both scan.yml and backfill.yml were
+# disabled and no scan ran for days. Once a week this job looks at the age of
+# the last commit and, when it is 25+ days old, adds an empty commit - that is
+# the "activity" GitHub looks for. It does not touch any file.
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "Commit even if the last commit is recent (to test the push)"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Add an empty commit when the repository has been quiet for 25+ days
+        run: |
+          last=$(git log -1 --format=%ct)
+          age=$(( ($(date +%s) - last) / 86400 ))
+          echo "The last commit is $age days old"
+          if [ "$age" -ge 25 ] || [ "${{ github.event.inputs.force }}" = "true" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit --allow-empty -m "chore: keepalive (stops GitHub disabling the scheduled workflows)"
+            git push
+          fi
